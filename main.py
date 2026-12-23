@@ -5,6 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import TkinterDnD, DND_FILES
+from core.license import check_license, activate_key
 
 try:
     from core.excel_reader import read_excel
@@ -19,12 +20,11 @@ class SheetCalculatorApp(TkinterDnD.Tk):
     def __init__(self):
         super().__init__()
 
-
         ctk.set_appearance_mode("Dark")
         ctk.set_default_color_theme("blue")
 
         self.title("Cut & Count v1.0")
-        self.geometry("400x750")
+        self.geometry("400x780")
         self.resizable(False, False)
         self.configure(bg="#1a1a1a")
 
@@ -42,6 +42,23 @@ class SheetCalculatorApp(TkinterDnD.Tk):
 
         ctk.CTkLabel(main_frame, text="⬇ Перетащите Excel-файл в окно",
                      text_color="gray", font=ctk.CTkFont(size=12)).pack(pady=(0, 10))
+
+        # === СЧЁТЧИК ЛИЦЕНЗИИ ===
+        self.license_label = ctk.CTkLabel(main_frame, text="",
+                                          text_color="#4ade80",
+                                          font=ctk.CTkFont(size=11))
+        self.license_label.pack(pady=(0, 5))
+        self._update_license_label()
+
+        # === КНОПКА ПРОДЛИТЬ ЛИЦЕНЗИЮ ===
+        self.btn_extend_license = ctk.CTkButton(main_frame, text="🔑 Продлить лицензию",
+                                                command=self.show_extend_window,
+                                                height=30, width=200,
+                                                fg_color="transparent",
+                                                border_width=1,
+                                                border_color="#4ade80",
+                                                font=ctk.CTkFont(size=11))
+        self.btn_extend_license.pack(pady=(0, 10))
 
         # === КНОПКА ЗАГРУЗКИ ===
         load_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
@@ -100,6 +117,157 @@ class SheetCalculatorApp(TkinterDnD.Tk):
         self.drop_target_register(DND_FILES)
         self.dnd_bind('<<Drop>>', self._on_drop)
 
+        # === ПРОВЕРКА ЛИЦЕНЗИИ ===
+        self.after(300, self.check_license_on_start)
+
+    # ================= ЛИЦЕНЗИЯ =================
+
+    def _update_license_label(self):
+        """Обновляет счётчик дней лицензии в шапке."""
+        info = check_license()
+        status = info["status"]
+        days = info["days_left"]
+
+        if status == "trial":
+            color = "#ef4444" if days <= 2 else "#fbbf24"
+            self.license_label.configure(
+                text=f"🎁 Пробный период: {days} дн. осталось",
+                text_color=color
+            )
+        elif status == "active":
+            color = "#ef4444" if days <= 3 else "#4ade80"
+            self.license_label.configure(
+                text=f"🔒 Лицензия активна: {days} дн. осталось",
+                text_color=color
+            )
+        else:
+            self.license_label.configure(
+                text="❌ Лицензия истекла — введите ключ",
+                text_color="#ef4444"
+            )
+
+    def check_license_on_start(self):
+        """Проверяет лицензию при запуске."""
+        license_info = check_license()
+        if license_info["status"] == "expired":
+            self.show_activation_window()
+
+    def show_activation_window(self):
+        """Окно ввода ключа активации (при истёкшей лицензии)."""
+        from tkinter import Toplevel, Entry, Button, Label
+        from core.license import get_user_hwid
+
+        win = Toplevel(self)
+        win.title("Активация Cut & Count")
+        win.geometry("450x320")
+        win.resizable(False, False)
+        win.transient(self)
+        win.grab_set()
+
+        Label(win, text="Программа заблокирована",
+              font=("Arial", 14, "bold")).pack(pady=(20, 5))
+
+        Label(win, text="Введите ключ активации:",
+              font=("Arial", 12)).pack(pady=(0, 10))
+
+        key_entry = Entry(win, width=45, font=("Consolas", 13), justify="center")
+        key_entry.pack(pady=5)
+        key_entry.focus()
+
+        Label(win, text="─" * 40, font=("Arial", 8)).pack(pady=10)
+
+        Label(win, text="ID вашего компьютера:",
+              font=("Arial", 10)).pack()
+
+        hwid = get_user_hwid()
+        hwid_label = Label(win, text=hwid, font=("Consolas", 9),
+                           fg="gray", wraplength=400)
+        hwid_label.pack(pady=5)
+
+        Label(win, text="Отправьте этот ID разработчику\nдля получения ключа",
+              font=("Arial", 9), fg="gray").pack()
+
+        def on_activate():
+            key = key_entry.get().strip()
+            result = activate_key(key)
+
+            if result["success"]:
+                messagebox.showinfo("Успех", "Программа активирована!")
+                self._update_license_label()
+                win.destroy()
+            elif result["reason"] == "used":
+                messagebox.showerror("Ошибка", "Этот ключ уже был использован ранее!")
+            else:
+                messagebox.showerror("Ошибка",
+                                     "Неверный ключ или ключ не для этого ПК.\n"
+                                     "Проверьте ID компьютера.")
+
+        Button(win, text="Активировать", command=on_activate,
+               font=("Arial", 12, "bold"), bg="#4CAF50", fg="white",
+               padx=20, pady=8).pack(pady=15)
+
+        Button(win, text="Выйти", command=self.destroy,
+               font=("Arial", 10), bg="#666", fg="white",
+               padx=20, pady=5).pack(pady=(0, 10))
+
+    def show_extend_window(self):
+        """Окно продления лицензии."""
+        from tkinter import Toplevel, Entry, Button, Label
+        from core.license import get_user_hwid
+
+        win = Toplevel(self)
+        win.title("Продление лицензии")
+        win.geometry("450x300")
+        win.resizable(False, False)
+        win.transient(self)
+        win.grab_set()
+
+        Label(win, text="Продление лицензии",
+              font=("Arial", 14, "bold")).pack(pady=(20, 5))
+
+        Label(win, text="Введите ключ продления:",
+              font=("Arial", 12)).pack(pady=(0, 10))
+
+        key_entry = Entry(win, width=45, font=("Consolas", 13), justify="center")
+        key_entry.pack(pady=5)
+        key_entry.focus()
+
+        Label(win, text="─" * 40, font=("Arial", 8)).pack(pady=10)
+
+        Label(win, text="ID вашего компьютера:",
+              font=("Arial", 10)).pack()
+
+        hwid = get_user_hwid()
+        hwid_label = Label(win, text=hwid, font=("Consolas", 9),
+                           fg="gray", wraplength=400)
+        hwid_label.pack(pady=5)
+
+        Label(win, text="Отправьте этот ID разработчику\nдля получения ключа",
+              font=("Arial", 9), fg="gray").pack()
+
+        def on_extend():
+            key = key_entry.get().strip()
+            result = activate_key(key)
+
+            if result["success"]:
+                messagebox.showinfo("Успех", "Лицензия продлена!")
+                self._update_license_label()
+                win.destroy()
+            elif result["reason"] == "used":
+                messagebox.showerror("Ошибка", "Этот ключ уже был использован ранее!")
+            else:
+                messagebox.showerror("Ошибка",
+                                     "Неверный ключ или ключ не для этого ПК.\n"
+                                     "Проверьте ID компьютера.")
+
+        Button(win, text="Продлить", command=on_extend,
+               font=("Arial", 12, "bold"), bg="#4CAF50", fg="white",
+               padx=20, pady=8).pack(pady=15)
+
+        Button(win, text="Отмена", command=win.destroy,
+               font=("Arial", 10), bg="#666", fg="white",
+               padx=20, pady=5).pack(pady=(0, 10))
+
     # ================= DRAG-AND-DROP =================
 
     def _on_drop(self, event):
@@ -133,14 +301,12 @@ class SheetCalculatorApp(TkinterDnD.Tk):
     # ================= ПЕРЕКЛЮЧЕНИЕ ГАЛОЧКИ =================
 
     def _on_merge_toggle(self):
-        """Перерисовывает результаты при изменении галочки."""
         if self.current_report:
             self._redraw_results()
 
     # ================= ОТРИСОВКА РЕЗУЛЬТАТОВ =================
 
     def _redraw_results(self):
-        """Отрисовывает результаты с учётом галочки 'Соединить похожие'."""
         for widget in self.result_scroll.winfo_children():
             widget.destroy()
 
@@ -152,7 +318,6 @@ class SheetCalculatorApp(TkinterDnD.Tk):
 
         merge = self.merge_similar.get()
 
-        # Собираем данные с учётом нормализации
         grouped = {}
         for p in self.current_report.pieces:
             profile = p.profile

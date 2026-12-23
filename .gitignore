@@ -31,3 +31,4 @@ desktop.ini
 *.xlsx
 *.png
 !icon.png
+.env

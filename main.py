@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
 from tkinterdnd2 import TkinterDnD, DND_FILES
-from core.license import check_license, activate_key
+from core.license import check_license, activate_key, get_user_hwid
 
 try:
     from core.excel_reader import read_excel
@@ -24,7 +24,7 @@ class SheetCalculatorApp(TkinterDnD.Tk):
         ctk.set_default_color_theme("blue")
 
         self.title("Cut & Count v1.0")
-        self.geometry("400x780")
+        self.geometry("420x820")
         self.resizable(False, False)
         self.configure(bg="#1a1a1a")
 
@@ -60,6 +60,25 @@ class SheetCalculatorApp(TkinterDnD.Tk):
                                                 font=ctk.CTkFont(size=11))
         self.btn_extend_license.pack(pady=(0, 10))
 
+        # === БЛОК HWID (НОВОЕ!) ===
+        hwid_frame = ctk.CTkFrame(main_frame, fg_color="#252525", corner_radius=8)
+        hwid_frame.pack(fill="x", padx=20, pady=(0, 10))
+
+        ctk.CTkLabel(hwid_frame, text="ID вашего компьютера:",
+                     font=ctk.CTkFont(size=11), text_color="gray").pack(pady=(8, 3))
+
+        self.hwid_label = ctk.CTkLabel(hwid_frame, text=get_user_hwid(),
+                                       font=ctk.CTkFont(size=10, family="Consolas"),
+                                       text_color="#a0a0a0", wraplength=350)
+        self.hwid_label.pack(pady=(0, 8))
+
+        self.btn_copy_hwid = ctk.CTkButton(hwid_frame, text="📋 Скопировать ID",
+                                           command=self.copy_hwid,
+                                           height=28, width=150,
+                                           fg_color="#3a3a3a", hover_color="#4a4a4a",
+                                           font=ctk.CTkFont(size=11))
+        self.btn_copy_hwid.pack(pady=(0, 8))
+
         # === КНОПКА ЗАГРУЗКИ ===
         load_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         load_frame.pack(fill="x", padx=20, pady=5)
@@ -92,7 +111,7 @@ class SheetCalculatorApp(TkinterDnD.Tk):
         ctk.CTkLabel(main_frame, text="─ РЕЗУЛЬТАТ ─", text_color="gray").pack(pady=(10, 5))
 
         # === РЕЗУЛЬТАТЫ ===
-        self.result_scroll = ctk.CTkScrollableFrame(main_frame, fg_color="transparent", height=280)
+        self.result_scroll = ctk.CTkScrollableFrame(main_frame, fg_color="transparent", height=260)
         self.result_scroll.pack(fill="both", expand=True, padx=20, pady=5)
 
         self.placeholder_lbl = ctk.CTkLabel(self.result_scroll,
@@ -123,7 +142,6 @@ class SheetCalculatorApp(TkinterDnD.Tk):
     # ================= ЛИЦЕНЗИЯ =================
 
     def _update_license_label(self):
-        """Обновляет счётчик дней лицензии в шапке."""
         info = check_license()
         status = info["status"]
         days = info["days_left"]
@@ -147,13 +165,34 @@ class SheetCalculatorApp(TkinterDnD.Tk):
             )
 
     def check_license_on_start(self):
-        """Проверяет лицензию при запуске."""
         license_info = check_license()
         if license_info["status"] == "expired":
             self.show_activation_window()
 
+    def copy_hwid(self):
+        """Копирует HWID в буфер обмена."""
+        hwid = get_user_hwid()
+        self.clipboard_clear()
+        self.clipboard_append(hwid)
+        self.btn_copy_hwid.configure(text="✅ Скопировано!")
+        self.after(1500, lambda: self.btn_copy_hwid.configure(text="📋 Скопировать ID"))
+
+    def _show_key_error(self, reason: str):
+        if reason == "used":
+            msg = "Этот ключ уже был использован ранее!"
+        elif reason == "ext_license_expired":
+            msg = "Ошибка: Ваша лицензия уже истекла.\nКлюч продления работает только при активной лицензии!"
+        elif reason == "ext_no_license":
+            msg = "Ошибка: Лицензия не найдена."
+        elif reason == "ext_time_expired":
+            msg = "Ошибка: Прошло более 5 минут с момента создания ключа.\nЗапросите новый ключ у разработчика!"
+        else:
+            msg = "Неверный ключ или ключ не для этого ПК.\nПроверьте ID компьютера."
+        messagebox.showerror("Ошибка активации", msg)
+
+    # ================= ОКНО АКТИВАЦИИ =================
+
     def show_activation_window(self):
-        """Окно ввода ключа активации (при истёкшей лицензии)."""
         from tkinter import Toplevel, Entry, Button, Label
         from core.license import get_user_hwid
 
@@ -180,9 +219,8 @@ class SheetCalculatorApp(TkinterDnD.Tk):
               font=("Arial", 10)).pack()
 
         hwid = get_user_hwid()
-        hwid_label = Label(win, text=hwid, font=("Consolas", 9),
-                           fg="gray", wraplength=400)
-        hwid_label.pack(pady=5)
+        Label(win, text=hwid, font=("Consolas", 9),
+              fg="gray", wraplength=400).pack(pady=5)
 
         Label(win, text="Отправьте этот ID разработчику\nдля получения ключа",
               font=("Arial", 9), fg="gray").pack()
@@ -192,15 +230,12 @@ class SheetCalculatorApp(TkinterDnD.Tk):
             result = activate_key(key)
 
             if result["success"]:
-                messagebox.showinfo("Успех", "Программа активирована!")
+                new_date = result["new_end_date"].strftime("%d.%m.%Y")
+                messagebox.showinfo("Успех", f"Активировано!\nНовая дата: {new_date}")
                 self._update_license_label()
                 win.destroy()
-            elif result["reason"] == "used":
-                messagebox.showerror("Ошибка", "Этот ключ уже был использован ранее!")
             else:
-                messagebox.showerror("Ошибка",
-                                     "Неверный ключ или ключ не для этого ПК.\n"
-                                     "Проверьте ID компьютера.")
+                self._show_key_error(result["reason"])
 
         Button(win, text="Активировать", command=on_activate,
                font=("Arial", 12, "bold"), bg="#4CAF50", fg="white",
@@ -210,8 +245,9 @@ class SheetCalculatorApp(TkinterDnD.Tk):
                font=("Arial", 10), bg="#666", fg="white",
                padx=20, pady=5).pack(pady=(0, 10))
 
+    # ================= ОКНО ПРОДЛЕНИЯ =================
+
     def show_extend_window(self):
-        """Окно продления лицензии."""
         from tkinter import Toplevel, Entry, Button, Label
         from core.license import get_user_hwid
 
@@ -238,9 +274,8 @@ class SheetCalculatorApp(TkinterDnD.Tk):
               font=("Arial", 10)).pack()
 
         hwid = get_user_hwid()
-        hwid_label = Label(win, text=hwid, font=("Consolas", 9),
-                           fg="gray", wraplength=400)
-        hwid_label.pack(pady=5)
+        Label(win, text=hwid, font=("Consolas", 9),
+              fg="gray", wraplength=400).pack(pady=5)
 
         Label(win, text="Отправьте этот ID разработчику\nдля получения ключа",
               font=("Arial", 9), fg="gray").pack()
@@ -250,15 +285,12 @@ class SheetCalculatorApp(TkinterDnD.Tk):
             result = activate_key(key)
 
             if result["success"]:
-                messagebox.showinfo("Успех", "Лицензия продлена!")
+                new_date = result["new_end_date"].strftime("%d.%m.%Y")
+                messagebox.showinfo("Успех", f"Лицензия продлена!\nНовая дата: {new_date}")
                 self._update_license_label()
                 win.destroy()
-            elif result["reason"] == "used":
-                messagebox.showerror("Ошибка", "Этот ключ уже был использован ранее!")
             else:
-                messagebox.showerror("Ошибка",
-                                     "Неверный ключ или ключ не для этого ПК.\n"
-                                     "Проверьте ID компьютера.")
+                self._show_key_error(result["reason"])
 
         Button(win, text="Продлить", command=on_extend,
                font=("Arial", 12, "bold"), bg="#4CAF50", fg="white",

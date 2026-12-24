@@ -32,3 +32,5 @@ desktop.ini
 *.png
 !icon.png
 .env
+keygen_gui.py
+KeyGen.spec

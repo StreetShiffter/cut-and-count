@@ -1,15 +1,11 @@
 import sys
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 import tkinter as tk
 from tkinter import messagebox
 import customtkinter as ctk
-from dotenv import load_dotenv
-import os
 
-load_dotenv(Path(__file__).parent / ".env")
-
-from core.license import generate_key, verify_key, get_hwid
+from core.license import generate_key, verify_key, get_hwid, SECRET_SALT
 
 
 class KeyGenApp(ctk.CTk):
@@ -19,13 +15,12 @@ class KeyGenApp(ctk.CTk):
         ctk.set_appearance_mode("Dark")
         ctk.set_default_color_theme("blue")
 
-        self.title("🔑 KeyGen — Cut & Count")
-        self.geometry("520x600")
+        self.title("🔑 KeyGen — Cut & Count (Pro)")
+        self.geometry("550x650")
         self.resizable(False, False)
 
-        self.secret = os.getenv("SECRET_SALT")
-        if not self.secret:
-            messagebox.showerror("Ошибка", "SECRET_SALT не найден в .env файле!")
+        if not SECRET_SALT:
+            messagebox.showerror("Ошибка", "Соль не инициализирована в core/license.py!")
             self.destroy()
             return
 
@@ -33,12 +28,20 @@ class KeyGenApp(ctk.CTk):
         ctk.CTkLabel(self, text="🔑 Генератор ключей",
                      font=ctk.CTkFont(size=22, weight="bold")).pack(pady=(20, 5))
 
-        ctk.CTkLabel(self, text=f"Соль: {self.secret[:8]}... (загружена)",
+        ctk.CTkLabel(self, text=f"Соль: {SECRET_SALT[:8]}... (загружена из кода)",
                      text_color="gray", font=ctk.CTkFont(size=11)).pack(pady=(0, 15))
 
-        # === БЛОК ГЕНЕРАЦИИ ===
+        # === БЛОК ПАРАМЕТРОВ ===
         gen_frame = ctk.CTkFrame(self, fg_color="transparent")
         gen_frame.pack(fill="x", padx=30, pady=10)
+
+        ctk.CTkLabel(gen_frame, text="Дата активации (ДД.ММ.ГГГГ):",
+                     font=ctk.CTkFont(size=14)).pack(anchor="w", pady=(0, 5))
+
+        self.date_entry = ctk.CTkEntry(gen_frame, placeholder_text="24.12.2026",
+                                       font=ctk.CTkFont(size=16), height=40)
+        self.date_entry.pack(fill="x", pady=(0, 10))
+        self.date_entry.insert(0, datetime.now().strftime("%d.%m.%Y"))
 
         ctk.CTkLabel(gen_frame, text="Срок действия (дней):",
                      font=ctk.CTkFont(size=14)).pack(anchor="w", pady=(0, 5))
@@ -48,18 +51,16 @@ class KeyGenApp(ctk.CTk):
         self.days_entry.pack(fill="x", pady=(0, 10))
         self.days_entry.insert(0, "30")
 
-        # Быстрые кнопки
         quick_frame = ctk.CTkFrame(gen_frame, fg_color="transparent")
         quick_frame.pack(fill="x", pady=(0, 10))
 
-        for days in [7, 30, 90, 365]:
+        for days in [7, 14, 30, 90, 365]:
             btn = ctk.CTkButton(quick_frame, text=f"{days}д", width=60,
                                 command=lambda d=days: self.days_entry.delete(0, tk.END) or self.days_entry.insert(0, str(d)))
             btn.pack(side="left", padx=5)
 
-        # === ПОЛЕ HWID ===
-        ctk.CTkLabel(gen_frame, text="ID компьютера клиента (опционально):",
-                     font=ctk.CTkFont(size=12)).pack(anchor="w", pady=(15, 5))
+        ctk.CTkLabel(gen_frame, text="ID компьютера клиента (ОБЯЗАТЕЛЬНО):",
+                     font=ctk.CTkFont(size=12, weight="bold")).pack(anchor="w", pady=(15, 5))
 
         self.hwid_entry = ctk.CTkEntry(gen_frame,
                                        placeholder_text="Вставьте HWID от клиента",
@@ -67,58 +68,44 @@ class KeyGenApp(ctk.CTk):
                                        height=35)
         self.hwid_entry.pack(fill="x", pady=(0, 5))
 
-        ctk.CTkLabel(gen_frame,
-                     text="Если оставить пустым — ключ будет универсальным",
-                     text_color="gray", font=ctk.CTkFont(size=10)).pack(anchor="w", pady=(0, 10))
-
-        btn_my_hwid = ctk.CTkButton(gen_frame, text="📋 Скопировать мой HWID",
+        btn_my_hwid = ctk.CTkButton(gen_frame, text="📋 Скопировать МОЙ HWID (для теста)",
                                     command=self.copy_my_hwid, height=30,
                                     fg_color="transparent", border_width=1,
                                     font=ctk.CTkFont(size=11))
         btn_my_hwid.pack(fill="x", pady=(0, 10))
 
+        self.is_extension_var = tk.BooleanVar(value=False)
+        chk_ext = ctk.CTkCheckBox(gen_frame, text="🚑 Ключ продления (Force Majeure) — прибавляет дни",
+                                  variable=self.is_extension_var,
+                                  font=ctk.CTkFont(size=13))
+        chk_ext.pack(anchor="w", pady=(10, 0))
+
         self.btn_generate = ctk.CTkButton(gen_frame, text="⚡ Сгенерировать ключ",
                                           command=self.generate, height=45,
                                           font=ctk.CTkFont(size=14, weight="bold"))
-        self.btn_generate.pack(fill="x", pady=(10, 0))
+        self.btn_generate.pack(fill="x", pady=(20, 0))
 
         # === РЕЗУЛЬТАТ ===
         result_frame = ctk.CTkFrame(self, fg_color="transparent")
         result_frame.pack(fill="x", padx=30, pady=(20, 10))
 
-        ctk.CTkLabel(result_frame, text="Сгенерированный ключ:",
+        ctk.CTkLabel(result_frame, text="Готовый ключ:",
                      font=ctk.CTkFont(size=14)).pack(anchor="w", pady=(0, 5))
 
-        self.key_entry = ctk.CTkEntry(result_frame, font=ctk.CTkFont(size=16, family="Consolas"),
-                                      height=45, state="readonly")
+        # ВАЖНО: state="disabled" вместо "readonly" — позволяет копировать через Ctrl+C
+        self.key_entry = ctk.CTkEntry(result_frame, font=ctk.CTkFont(size=14, family="Consolas"),
+                                      height=45, state="disabled")
         self.key_entry.pack(fill="x", pady=(0, 10))
 
-        # Кнопки действий
-        action_frame = ctk.CTkFrame(result_frame, fg_color="transparent")
-        action_frame.pack(fill="x")
+        # Биндинг Ctrl+C на поле ключа
+        self.key_entry.bind("<Control-c>", lambda e: self.copy_key())
 
-        self.btn_copy = ctk.CTkButton(action_frame, text="📋 Копировать",
-                                      command=self.copy_key, state="disabled", width=150)
-        self.btn_copy.pack(side="left", padx=(0, 10))
+        self.btn_copy = ctk.CTkButton(result_frame, text="📋 Копировать ключ",
+                                      command=self.copy_key, state="disabled")
+        self.btn_copy.pack(fill="x")
 
-        self.btn_verify = ctk.CTkButton(action_frame, text="✅ Проверить",
-                                        command=self.verify_key, state="disabled", width=150)
-        self.btn_verify.pack(side="left")
-
-        # === БЛОК ПРОВЕРКИ КЛЮЧА ===
-        check_frame = ctk.CTkFrame(self, fg_color="transparent")
-        check_frame.pack(fill="x", padx=30, pady=(20, 10))
-
-        ctk.CTkLabel(check_frame, text="Проверить существующий ключ:",
-                     font=ctk.CTkFont(size=14)).pack(anchor="w", pady=(0, 5))
-
-        self.check_entry = ctk.CTkEntry(check_frame, placeholder_text="CUT-0030-XXXX-XXXXXXXX",
-                                        font=ctk.CTkFont(size=14, family="Consolas"), height=40)
-        self.check_entry.pack(fill="x", pady=(0, 10))
-
-        self.btn_check = ctk.CTkButton(check_frame, text="🔍 Проверить ключ",
-                                       command=self.check_external_key, height=40)
-        self.btn_check.pack(fill="x")
+        # Биндинг Ctrl+C на всё окно (на случай если фокус не на поле)
+        self.bind("<Control-c>", lambda e: self.copy_key())
 
         # === СТАТУС ===
         self.status_label = ctk.CTkLabel(self, text="", text_color="gray",
@@ -129,7 +116,9 @@ class KeyGenApp(ctk.CTk):
         hwid = get_hwid()
         self.clipboard_clear()
         self.clipboard_append(hwid)
-        self.status_label.configure(text=f"📋 HWID скопирован: {hwid[:20]}...",
+        self.hwid_entry.delete(0, tk.END)
+        self.hwid_entry.insert(0, hwid)
+        self.status_label.configure(text=f"📋 Твой HWID скопирован и вставлен в поле",
                                     text_color="#60a5fa")
 
     def generate(self):
@@ -141,29 +130,42 @@ class KeyGenApp(ctk.CTk):
             messagebox.showwarning("Ошибка", "Введите положительное число дней!")
             return
 
-        hwid = self.hwid_entry.get().strip() if self.hwid_entry.get().strip() else None
+        hwid = self.hwid_entry.get().strip()
+        if not hwid:
+            messagebox.showerror("Ошибка", "HWID клиента обязателен для жёсткой привязки!")
+            return
 
-        if hwid:
-            key = generate_key(days, hwid)
+        is_ext = self.is_extension_var.get()
+
+        if is_ext:
+            start_date = datetime.now()
         else:
-            key = generate_key(days)
+            date_str = self.date_entry.get().strip()
+            try:
+                start_date = datetime.strptime(date_str, "%d.%m.%Y")
+            except ValueError:
+                messagebox.showerror("Ошибка", "Неверный формат даты! Нужно ДД.ММ.ГГГГ")
+                return
 
+        key = generate_key(days, start_date, hwid, is_ext)
+
+        # ВАЖНО: переключить в normal → вставить → переключить обратно в disabled
         self.key_entry.configure(state="normal")
         self.key_entry.delete(0, tk.END)
         self.key_entry.insert(0, key)
-        self.key_entry.configure(state="readonly")
+        self.key_entry.configure(state="disabled")
 
         self.btn_copy.configure(state="normal")
-        self.btn_verify.configure(state="normal")
 
-        if hwid:
+        if is_ext:
             self.status_label.configure(
-                text=f"✅ Ключ на {days} дней, привязан к ПК",
-                text_color="#4ade80"
+                text=f"🚑 EXT-ключ на {days} дн. (Действует 5 минут с момента создания!)",
+                text_color="#fbbf24"
             )
         else:
+            end_date = start_date + timedelta(days=days)
             self.status_label.configure(
-                text=f"✅ Ключ на {days} дней, универсальный",
+                text=f"✅ Стандартный ключ. До: {end_date.strftime('%d.%m.%Y')} ({days} дн.)",
                 text_color="#4ade80"
             )
 
@@ -174,37 +176,6 @@ class KeyGenApp(ctk.CTk):
             self.clipboard_append(key)
             self.status_label.configure(text="📋 Ключ скопирован в буфер обмена!",
                                         text_color="#60a5fa")
-
-    def verify_key(self):
-        key = self.key_entry.get()
-        if not key:
-            return
-
-        hwid = self.hwid_entry.get().strip() or get_hwid()
-        days = verify_key(key, hwid)
-        if days:
-            self.status_label.configure(
-                text=f"✅ Ключ валиден. Даёт {days} дней",
-                text_color="#4ade80"
-            )
-        else:
-            self.status_label.configure(text="❌ Ключ недействителен!",
-                                        text_color="#ef4444")
-
-    def check_external_key(self):
-        key = self.check_entry.get().strip()
-        if not key:
-            messagebox.showwarning("Ошибка", "Введите ключ для проверки!")
-            return
-
-        current_hwid = get_hwid()
-        days = verify_key(key, current_hwid)
-        if days:
-            messagebox.showinfo("Результат",
-                                f"✅ Ключ действителен!\n\n"
-                                f"Даёт {days} дней от момента активации")
-        else:
-            messagebox.showerror("Результат", "❌ Ключ недействителен!")
 
 
 if __name__ == "__main__":

@@ -31,7 +31,7 @@ desktop.ini
 *.xlsx
 *.png
 !icon.png
-.env
 keygen_gui.py
 KeyGen.spec
-core/license.py
+.env
+*.spec

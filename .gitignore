@@ -34,3 +34,4 @@ desktop.ini
 .env
 keygen_gui.py
 KeyGen.spec
+core/license.py

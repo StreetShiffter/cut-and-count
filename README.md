@@ -54,6 +54,3 @@ poetry run python keygen_gui.py
 #Keygen
 poetry run pyinstaller --onefile --windowed --name "KeyGen" keygen_gui.py
 ```
-
-📜 Лицензия
-MIT License — свободное использование, модификация, распространение.

@@ -4,9 +4,6 @@ from .models import RawRow
 
 
 def find_column_fuzzy(df_columns: list, keywords: list) -> Optional[str]:
-    """
-    Ищет колонку, которая содержит ВСЕ ключевые слова (без учета регистра).
-    """
     for col in df_columns:
         col_lower = str(col).lower()
         if all(kw.lower() in col_lower for kw in keywords):
@@ -15,16 +12,13 @@ def find_column_fuzzy(df_columns: list, keywords: list) -> Optional[str]:
 
 
 def read_excel(file_path: str) -> List[RawRow]:
-    """Читает Excel и возвращает список RawRow."""
     df = pd.read_excel(file_path)
 
-    # Ищем колонки по ключевым словам
     col_name = find_column_fuzzy(df.columns, ['наименование'])
     col_size_c = find_column_fuzzy(df.columns, ['d1'])
     col_size_d = find_column_fuzzy(df.columns, ['d2'])
     col_qty = find_column_fuzzy(df.columns, ['кол', 'шт'])
 
-    # Проверка на критические ошибки
     missing = []
     if not col_name: missing.append('Наименование')
     if not col_size_c: missing.append('Размер C (D1...)')

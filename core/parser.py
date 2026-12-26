@@ -4,7 +4,7 @@ from .models import RawRow, CutPiece, Report
 
 
 def extract_markers(name: str) -> List[str]:
-    """Извлекает маркеры (ш20, ш30) из наименования. Игнорирует 'фл', 'нип'."""
+    """Извлекает маркеры (ш20, ш30). Игнорирует 'фл', 'нип'."""
     return re.findall(r'(ш\d+)', str(name).lower())
 
 
@@ -13,42 +13,37 @@ def is_round_size(size: str) -> bool:
     return bool(re.match(r'^[фφ]\d+', size.lower()))
 
 
-def is_cap(name: str) -> bool:
-    """Проверяет, является ли позиция заглушкой."""
-    return 'заглушк' in str(name).lower()
+def is_single_side(name: str) -> bool:
+    """Изделия с одной стенкой: заглушки и врезки. Считаем кол-во ×1."""
+    n = str(name).lower()
+    return 'заглушк' in n or 'врезк' in n
 
 
 def process_row(row: RawRow) -> List[CutPiece]:
-    """
-    Обрабатывает одну строку по бизнес-логике.
-    """
+    """Обрабатывает одну строку по бизнес-логике."""
     markers = extract_markers(row.name)
     if not markers:
         return []
 
     pieces = []
     qty = row.quantity
-    is_cap_item = is_cap(row.name)  # заглушка?
+    is_single_side_item = is_single_side(row.name)  # ← новое имя
 
     # ===== 1 МАРКЕР =====
     if len(markers) == 1:
         marker = markers[0]
         if row.size_d and not is_round_size(row.size_d):
-            # Два размера: C и D (оба прямоугольные)
             pieces.append(CutPiece(marker, row.size_c, qty))
             pieces.append(CutPiece(marker, row.size_d, qty))
         else:
-            if is_cap_item:
-                # Заглушка — 1 рамка
+            if is_single_side_item:  # ← ИСПРАВЛЕНО: было is_cap_item
                 pieces.append(CutPiece(marker, row.size_c, qty))
             else:
-                # Отвод/воздуховод — 2 рамки
                 pieces.append(CutPiece(marker, row.size_c, qty * 2))
 
-    # ===== 2 МАРКЕРА (переход) =====
+    # ===== 2 МАРКЕРА =====
     elif len(markers) == 2:
         m1, m2 = markers[0], markers[1]
-
         if row.size_d and not is_round_size(row.size_d):
             pieces.append(CutPiece(m1, row.size_c, qty))
             pieces.append(CutPiece(m2, row.size_d, qty))

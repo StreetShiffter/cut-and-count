@@ -23,8 +23,8 @@ class SheetCalculatorApp(TkinterDnD.Tk):
         ctk.set_appearance_mode("Dark")
         ctk.set_default_color_theme("blue")
 
-        self.title("Cut & Count v1.0")
-        self.geometry("420x820")
+        self.title("Cut & Count v1.1")
+        self.geometry("420x940")
         self.resizable(False, False)
         self.configure(bg="#1a1a1a")
 
@@ -60,7 +60,7 @@ class SheetCalculatorApp(TkinterDnD.Tk):
                                                 font=ctk.CTkFont(size=11))
         self.btn_extend_license.pack(pady=(0, 10))
 
-        # === БЛОК HWID (НОВОЕ!) ===
+        # === БЛОК HWID ===
         hwid_frame = ctk.CTkFrame(main_frame, fg_color="#252525", corner_radius=8)
         hwid_frame.pack(fill="x", padx=20, pady=(0, 10))
 
@@ -119,6 +119,15 @@ class SheetCalculatorApp(TkinterDnD.Tk):
                                            text_color="gray")
         self.placeholder_lbl.pack(pady=60)
 
+        # === КНОПКА НОВЫЙ ДОКУМЕНТ ===
+        self.btn_new_document = ctk.CTkButton(main_frame, text="📄 Новый документ",
+                                              command=self._new_document,
+                                              height=35,
+                                              fg_color="#3a3a3a", hover_color="#4a4a4a",
+                                              state="disabled",
+                                              font=ctk.CTkFont(size=13))
+        self.btn_new_document.pack(fill="x", padx=20, pady=(5, 5))
+
         # === ЭКСПОРТ ===
         export_frame = ctk.CTkFrame(main_frame, fg_color="transparent")
         export_frame.pack(fill="x", padx=20, pady=(0, 20))
@@ -170,7 +179,6 @@ class SheetCalculatorApp(TkinterDnD.Tk):
             self.show_activation_window()
 
     def copy_hwid(self):
-        """Копирует HWID в буфер обмена."""
         hwid = get_user_hwid()
         self.clipboard_clear()
         self.clipboard_append(hwid)
@@ -300,6 +308,15 @@ class SheetCalculatorApp(TkinterDnD.Tk):
                font=("Arial", 10), bg="#666", fg="white",
                padx=20, pady=5).pack(pady=(0, 10))
 
+    # ================= НОВЫЙ ДОКУМЕНТ =================
+
+    def _new_document(self):
+        """Сбрасывает программу к состоянию 'загрузите новый файл'."""
+        self.current_report = None
+        self.last_input_path = None
+        self._redraw_results()
+        self._toggle_export_buttons(False)
+
     # ================= DRAG-AND-DROP =================
 
     def _on_drop(self, event):
@@ -383,6 +400,7 @@ class SheetCalculatorApp(TkinterDnD.Tk):
         new_state = "normal" if state else "disabled"
         self.btn_save_img.configure(state=new_state)
         self.btn_save_xls.configure(state=new_state)
+        self.btn_new_document.configure(state=new_state)
 
     # ================= ЭКСПОРТ =================
 

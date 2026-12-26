@@ -31,3 +31,7 @@ desktop.ini
 *.xlsx
 *.png
 !icon.png
+keygen_gui.py
+KeyGen.spec
+.env
+*.spec

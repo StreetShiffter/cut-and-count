@@ -34,7 +34,8 @@ _SALT_HEX = "DEMO_SALT_NOT_FOR_PRODUCTION"
 poetry run python -c "print('ВАША ФРАЗА'.encode().hex())"
 ```
 - Для работы с ключом требуется keygen
-![KEYGEN](./keygen.png)
+
+  ![KEYGEN](./keygen.png)
 
   Для генерации ключа необходимо
 

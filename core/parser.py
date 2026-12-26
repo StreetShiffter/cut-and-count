@@ -13,9 +13,10 @@ def is_round_size(size: str) -> bool:
     return bool(re.match(r'^[фφ]\d+', size.lower()))
 
 
-def is_cap(name: str) -> bool:
-    """Проверяет, является ли позиция заглушкой."""
-    return 'заглушк' in str(name).lower()
+def is_single_side(name: str) -> bool:
+    """Изделия с одной стенкой: заглушки и врезки. Считаем кол-во ×1."""
+    n = str(name).lower()
+    return 'заглушк' in n or 'врезк' in n
 
 
 def process_row(row: RawRow) -> List[CutPiece]:
@@ -26,7 +27,7 @@ def process_row(row: RawRow) -> List[CutPiece]:
 
     pieces = []
     qty = row.quantity
-    is_cap_item = is_cap(row.name)
+    is_single_side_item = is_single_side(row.name)  # ← новое имя
 
     # ===== 1 МАРКЕР =====
     if len(markers) == 1:
@@ -35,7 +36,7 @@ def process_row(row: RawRow) -> List[CutPiece]:
             pieces.append(CutPiece(marker, row.size_c, qty))
             pieces.append(CutPiece(marker, row.size_d, qty))
         else:
-            if is_cap_item:
+            if is_single_side_item:  # ← ИСПРАВЛЕНО: было is_cap_item
                 pieces.append(CutPiece(marker, row.size_c, qty))
             else:
                 pieces.append(CutPiece(marker, row.size_c, qty * 2))
